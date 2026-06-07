@@ -60,7 +60,7 @@ class Beneficiary(Base):
     dedup_confidence = Column(Float, nullable=True)
     enrollment_date = Column(Date, nullable=True)
     is_active = Column(Boolean, default=True)
-    metadata = Column(JSON, default=dict)
+    extra_data = Column(JSON, default=dict)
     data_sensitivity = Column(String(50), default="highly_sensitive")
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

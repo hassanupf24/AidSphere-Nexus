@@ -3,6 +3,11 @@ AidSphere Nexus - Security & Anomaly Monitoring Agent
 Detects suspicious access patterns, brute force attempts, and data exfiltration.
 """
 from datetime import datetime, timedelta
+import numpy as np
+try:
+    from sklearn.ensemble import IsolationForest
+except ImportError:
+    IsolationForest = None
 from app.agents.base_agent import BaseAgent, AgentOutput
 
 
@@ -73,22 +78,41 @@ class SecurityAnomalyAgent(BaseAgent):
 
     def _detect_unusual_access(self, logs: list) -> list:
         alerts = []
-        user_hours = {}
-        for log in logs:
-            uid = log.get("user_id", "unknown")
-            hour = log.get("hour", 12)
-            if uid not in user_hours:
-                user_hours[uid] = []
-            user_hours[uid].append(hour)
-        for uid, hours in user_hours.items():
-            night_access = sum(1 for h in hours if h < 6 or h > 22)
-            if night_access > 3:
+        if not logs or IsolationForest is None:
+            return alerts
+            
+        try:
+            # Prepare data matrix: [hour, is_sensitive_bool, action_type_int]
+            import pandas as pd
+            df = pd.DataFrame(logs)
+            if len(df) < 10:
+                return alerts # Not enough data for isolation forest
+                
+            # Feature engineering
+            df['hour'] = df['hour'].fillna(12)
+            df['is_sensitive'] = df['data_sensitivity'].apply(lambda x: 1 if x in ['sensitive', 'highly_sensitive'] else 0)
+            df['action_code'] = df['action'].astype('category').cat.codes
+            
+            features = df[['hour', 'is_sensitive', 'action_code']].values
+            
+            # Train Isolation Forest dynamically
+            clf = IsolationForest(contamination=0.05, random_state=42)
+            preds = clf.fit_predict(features)
+            
+            # -1 indicates anomaly
+            anomaly_indices = np.where(preds == -1)[0]
+            
+            for idx in anomaly_indices:
+                log_entry = df.iloc[idx]
                 alerts.append({
-                    "type": "unusual_access_time",
-                    "severity": "warning",
-                    "description": f"User {uid}: {night_access} off-hours accesses",
-                    "confidence": 0.7,
+                    "type": "ml_anomaly_detected",
+                    "severity": "high",
+                    "description": f"User {log_entry.get('user_id', 'unknown')} performed anomalous action (Isolation Forest detected).",
+                    "confidence": 0.85,
                 })
+        except Exception as e:
+            print(f"Isolation Forest error: {e}")
+            
         return alerts
 
     def _detect_sensitive_spikes(self, logs: list) -> list:

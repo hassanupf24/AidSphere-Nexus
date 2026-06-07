@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: aidsphere-db
+  namespace: aidsphere-production
+spec:
+  serviceName: "aidsphere-db"
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aidsphere-db
+  template:
+    metadata:
+      labels:
+        app: aidsphere-db
+    spec:
+      containers:
+      - name: postgres
+        image: postgres:15-alpine
+        env:
+        - name: POSTGRES_USER
+          valueFrom:
+            secretKeyRef:
+              name: db-credentials
+              key: username
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: db-credentials
+              key: password
+        - name: POSTGRES_DB
+          value: aidsphere_db
+        ports:
+        - containerPort: 5432
+        volumeMounts:
+        - name: db-data
+          mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+  - metadata:
+      name: db-data
+    spec:
+      accessModes: [ "ReadWriteOnce" ]
+      resources:
+        requests:
+          storage: 50Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aidsphere-db
+  namespace: aidsphere-production
+spec:
+  ports:
+  - port: 5432
+  selector:
+    app: aidsphere-db

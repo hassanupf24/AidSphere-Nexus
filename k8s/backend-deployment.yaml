@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aidsphere-backend
+  namespace: aidsphere-production
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: aidsphere-backend
+  template:
+    metadata:
+      labels:
+        app: aidsphere-backend
+    spec:
+      containers:
+      - name: backend
+        image: ghcr.io/aidsphere-nexus/backend:latest
+        imagePullPolicy: Always
+        env:
+        - name: DATABASE_URL
+          value: "postgresql://postgres:password123@aidsphere-db:5432/aidsphere_db"
+        - name: SECRET_KEY
+          valueFrom:
+            secretKeyRef:
+              name: backend-secrets
+              key: secret_key
+        ports:
+        - containerPort: 8000
+        resources:
+          requests:
+            memory: "512Mi"
+            cpu: "250m"
+          limits:
+            memory: "1Gi"
+            cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: aidsphere-backend
+  namespace: aidsphere-production
+spec:
+  type: ClusterIP
+  ports:
+  - port: 8000
+    targetPort: 8000
+  selector:
+    app: aidsphere-backend

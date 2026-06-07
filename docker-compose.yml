@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: aidsphere_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password123
+      POSTGRES_DB: aidsphere_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - aidsphere-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: aidsphere_redis
+    ports:
+      - "6379:6379"
+    networks:
+      - aidsphere-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: aidsphere_backend
+    environment:
+      - DATABASE_URL=postgresql://postgres:password123@db:5432/aidsphere_db
+      - REDIS_URL=redis://redis:6379/0
+      - SECRET_KEY=production_secret_key_change_me
+    ports:
+      - "8000:8000"
+    depends_on:
+      - db
+      - redis
+    networks:
+      - aidsphere-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: aidsphere_frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - aidsphere-net
+
+volumes:
+  postgres_data:
+
+networks:
+  aidsphere-net:
+    driver: bridge
